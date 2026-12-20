@@ -152,3 +152,15 @@ behaves exactly like the stock `gh` helper.
 ```sh
 ./test/run.sh
 ```
+
+## Explicit target routing
+
+Use `ghx --target-repo owner/repo <command>` to resolve credentials for a repository
+independently of the current directory. This does not set gh's command destination;
+pass `--repo owner/repo` to gh where appropriate. `--as` and `GH_ACCOUNT` still take
+precedence over mappings.
+
+Integrations can call `ghx account which --for owner/repo --json`. It returns
+`account`, `pattern`, and `source` (`config`, `environment`, or `active`), never a
+token. With no matching rule, it resolves gh's active login. Missing credentials
+fail when a command needs the token; no alternate identity is substituted.

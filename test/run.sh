@@ -247,5 +247,22 @@ else
     "ghx: no token for account 'missing' on github.com (from --as flag); run: gh auth login" "$out"
 fi
 
+cat > "$XDG_CONFIG_HOME/ghx/accounts" <<'EOF'
+* frank
+acme-corp dave
+acme-corp/side-gig erin
+EOF
+check "explicit target overrides cwd" \
+  "token=token-erin args=pr list" "$("$wrapper" --target-repo acme-corp/side-gig pr list)"
+check "JSON resolution for target" \
+  '{"account":"erin","pattern":"acme-corp/side-gig","source":"config"}' "$("$wrapper" account which --for acme-corp/side-gig --json)"
+check "JSON environment override" \
+  '{"account":"bob","pattern":"","source":"environment"}' "$(GH_ACCOUNT=bob "$wrapper" account which --for acme-corp/side-gig --json)"
+if "$wrapper" --target-repo invalid pr list >/dev/null 2>&1; then
+  check "reject invalid target" failure success
+else
+  check "reject invalid target" failure failure
+fi
+
 echo "$pass passed, $fail failed"
 [[ $fail -eq 0 ]]
