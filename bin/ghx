@@ -45,6 +45,7 @@ find_real_gh() {
 
 # Print the current repo's `owner/repo` from the origin remote, if any.
 repo_slug() {
+  if [[ -n "${target_repo:-}" ]]; then echo "$target_repo"; return; fi
   local url
   url="$(git remote get-url origin 2>/dev/null)" || return 0
   # https://host/owner/repo(.git), git@host:owner/repo(.git), ssh://git@host/owner/repo
@@ -131,6 +132,21 @@ write_config() {
 }
 
 account_which() {
+  if [[ "${1:-}" == "--for" ]]; then
+    [[ $# -ge 2 && "$2" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "--for requires owner/repo"
+    target_repo="$2"; shift 2
+  fi
+  if [[ "${1:-}" == "--json" ]]; then
+    local hit account="" pattern="" source="active"
+    if [[ -n "${GH_ACCOUNT:-}" ]]; then account="$GH_ACCOUNT"; source="environment"
+    elif hit="$(match_config "$(repo_slug)")" && [[ -n "$hit" ]]; then account="${hit#* }"; pattern="${hit%% *}"; source="config"
+    else account="$("$real_gh" auth status --json hosts --jq ".hosts[\"$host\"][]? | select(.active) | .login")"
+    fi
+    [[ "$account" =~ ^[A-Za-z0-9-]+$ ]] || die "cannot resolve a valid account"
+    [[ "$pattern" =~ ^[A-Za-z0-9_.*/-]*$ ]] || die "invalid mapping pattern"
+    printf '{"account":"%s","pattern":"%s","source":"%s"}\n' "$account" "$pattern" "$source"
+    return
+  fi
   local hit
   if [[ -n "${GH_ACCOUNT:-}" ]]; then
     echo "$GH_ACCOUNT (GH_ACCOUNT)"
@@ -223,7 +239,7 @@ account_command() {
   local sub="${1:-which}"
   [[ $# -gt 0 ]] && shift
   case "$sub" in
-    which) account_which ;;
+    which) account_which "$@" ;;
     list | ls) account_list ;;
     use) account_use "$@" ;;
     forget | rm) account_forget "$@" ;;
@@ -240,11 +256,15 @@ if [[ "${1:-}" == "account" ]]; then
   exit
 fi
 
+target_repo=""
 account=""
 source_desc=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --target-repo)
+      [[ $# -ge 2 && "$2" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "--target-repo requires owner/repo"
+      target_repo="$2"; shift 2 ;;
     --as)
       [[ $# -ge 2 ]] || die "--as requires an account name"
       account="$2"
